@@ -5,11 +5,16 @@
 #     SECTION UI = "DALSYSDxe"
 # }
 
-FILE DRIVER = 5bd181db-0487-4f1a-ae73-820e165611b3 {
-    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/Devices/sweet/ButtonsDxe/ButtonsDxe.depex
-    SECTION PE32 = Dxe/EFI_Binaries/Drivers/Devices/sweet/ButtonsDxe/ButtonsDxe.efi
-    SECTION UI = "ButtonsDxe"
-}
+# ButtonsDxe do sweet REMOVIDO: ele tambem produz
+# gEFIDroidKeypadDeviceProtocol e o PlatformBm pegava o primeiro handle
+# (o do sweet, com pinos/GPIO do sweet), ignorando o KeypadDeviceDxe do
+# courbet. O KeypadDeviceDxe (F11/Drivers/KeypadDeviceDxe) e o unico
+# produtor agora.
+# FILE DRIVER = 5bd181db-0487-4f1a-ae73-820e165611b3 {
+#     SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/Devices/sweet/ButtonsDxe/ButtonsDxe.depex
+#     SECTION PE32 = Dxe/EFI_Binaries/Drivers/Devices/sweet/ButtonsDxe/ButtonsDxe.efi
+#     SECTION UI = "ButtonsDxe"
+# }
 
 FILE DRIVER = cd823a4d-7dec-4531-ae5d-4134fa4127b8 {
     SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/UsbConfigDxe/UsbConfigDxe.depex

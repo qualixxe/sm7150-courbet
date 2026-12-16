@@ -25,6 +25,7 @@
 #include <Library/UefiBootManagerLib.h>
 #include <Library/UefiLib.h>
 #include <Library/PrintLib.h>
+#include <Library/IoLib.h>
 #include <Protocol/DevicePath.h>
 #include <Protocol/KeypadDevice.h>
 #include <Protocol/EsrtManagement.h>
@@ -527,6 +528,76 @@ PlatformPollKeypad (
   return mPlatformKeyScanCode;
 }
 
+//
+// Diagnostico na tela (sem UART): mostra os canais SPMI encontrados e os
+// valores crus de PON RT_STS (0x810), GPIO2 RT_STS (0xc110) e EN_CTL (0xc146).
+//
+#define PLAT_DBG_ARB_CORE     0x0C440000
+#define PLAT_DBG_ARB_OBSRVR   0x0E600000
+#define PLAT_DBG_ARB_CNFG     0x0C40A000
+STATIC INT32 mDbgPonCh  = -2;
+STATIC INT32 mDbgGpioCh = -2;
+
+STATIC
+INT32
+PlatformDbgFindChannel (
+  IN UINT8  Usid,
+  IN UINT8  Pid
+  )
+{
+  UINT32  MaxCh;
+  UINT32  i;
+  INT32   FirstMatch = -1;
+
+  MaxCh = MmioRead32 (PLAT_DBG_ARB_CORE + 0x04) & 0x7FF;
+  if (MaxCh > 512) {
+    MaxCh = 512;
+  }
+  for (i = 0; i < MaxCh; i++) {
+    UINT32  Periph = MmioRead32 (PLAT_DBG_ARB_CORE + 0x900 + (i * 4));
+    if ((((Periph >> 16) & 0x0F) == Usid) && (((Periph >> 8) & 0xFF) == Pid)) {
+      UINT32  Owner = MmioRead32 (PLAT_DBG_ARB_CNFG + 0x700 + (i * 4)) & 0x7;
+      if (Owner == 0) {
+        return (INT32)i;
+      }
+      if (FirstMatch < 0) {
+        FirstMatch = (INT32)i;
+      }
+    }
+  }
+  return FirstMatch;
+}
+
+STATIC
+UINT32
+PlatformDbgRead8 (
+  IN INT32  Channel,
+  IN UINT8  Offset
+  )
+{
+  UINTN   Base;
+  UINT32  Cmd;
+  UINT32  Status;
+  UINTN   Timeout;
+
+  if (Channel < 0) {
+    return 0xFFFFFFFF;
+  }
+  Base = PLAT_DBG_ARB_OBSRVR + ((UINTN)Channel * 0x80);
+  Cmd  = (0x01u << 27) | ((UINT32)Offset << 4) | 1;
+  MmioWrite32 (Base + 0x04, 0);
+  MmioWrite32 (Base + 0x00, Cmd);
+  Status  = 0;
+  Timeout = 1000000;
+  while ((Status == 0) && (Timeout-- > 0)) {
+    Status = MmioRead32 (Base + 0x08);
+  }
+  if (Status != 1) {
+    return 0xFFFFFFFF;
+  }
+  return MmioRead32 (Base + 0x18) & 0xFF;
+}
+
 STATIC
 VOID
 PlatformBootMenuDraw (
@@ -573,6 +644,19 @@ PlatformBootMenuDraw (
     L"\r\n  Volume Up/Down: select     Power: boot\r\n"
     L"  Keyboard arrows/1/2 + Enter also work\r\n\r\n");
   Print (L"  Automatic choice in %u seconds...\r\n", Remaining);
+
+  if (mDbgPonCh == -2) {
+    mDbgPonCh  = PlatformDbgFindChannel (0, 0x08);
+    mDbgGpioCh = PlatformDbgFindChannel (4, 0xC1);
+  }
+  Print (
+    L"  [dbg] PON ch=%d rt=0x%02x | GPIO ch=%d rt=0x%02x en=0x%02x\r\n",
+    (INT32)mDbgPonCh,
+    PlatformDbgRead8 (mDbgPonCh, 0x10),
+    (INT32)mDbgGpioCh,
+    PlatformDbgRead8 (mDbgGpioCh, 0x10),
+    PlatformDbgRead8 (mDbgGpioCh, 0x46)
+    );
 }
 
 STATIC
@@ -657,6 +741,17 @@ PlatformBootSelect (
             SelectUsb = FALSE;
             PlatformBootMenuDraw (SelectUsb, HaveUsb, HaveUfs,
                                   PLATFORM_USB_WAIT_SECONDS - Second);
+          } else if ((Key.ScanCode == SCAN_VOLUME_UP) && HaveUsb) {
+            SelectUsb = TRUE;
+            PlatformBootMenuDraw (SelectUsb, HaveUsb, HaveUfs,
+                                  PLATFORM_USB_WAIT_SECONDS - Second);
+          } else if ((Key.ScanCode == SCAN_VOLUME_DOWN) && HaveUfs) {
+            SelectUsb = FALSE;
+            PlatformBootMenuDraw (SelectUsb, HaveUsb, HaveUfs,
+                                  PLATFORM_USB_WAIT_SECONDS - Second);
+          } else if (Key.ScanCode == SCAN_SUSPEND) {
+            BootNow = TRUE;
+            break;
           } else if ((Key.UnicodeChar == CHAR_CARRIAGE_RETURN) ||
                      (Key.UnicodeChar == L'\n')) {
             BootNow = TRUE;

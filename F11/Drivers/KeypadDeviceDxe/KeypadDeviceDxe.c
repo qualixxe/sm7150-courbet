@@ -41,11 +41,17 @@
 #define APID_MAP_OFFSET_V5       0x900
 #define SPMI_V5_OBS_CH_OFFSET(c) ((UINTN)(c) * 0x80)
 
+#define PMIC_ARB_CHNLS       0x0C600000
+#define SPMI_V5_RW_CH_OFFSET(c) ((UINTN)(c) * 0x10000)
+#define APID_OWNER_OFFSET    0x700
+
 #define SPMI_REG_CMD0        0x00
 #define SPMI_REG_CONFIG      0x04
 #define SPMI_REG_STATUS      0x08
+#define SPMI_REG_WDATA       0x10
 #define SPMI_REG_RDATA       0x18
 
+#define SPMI_CMD_EXT_REG_WRITE_LONG 0x00
 #define SPMI_CMD_EXT_REG_READ_LONG  0x01
 #define SPMI_STATUS_DONE            0x01
 
@@ -82,6 +88,21 @@ STATIC BOOLEAN mLastVolUp = FALSE;
   Acha o canal (APID) do PMIC arbiter para um par (usid, pid) — PMIC Arb v5.
 **/
 STATIC
+BOOLEAN
+SpmiChannelOwned (
+  IN INT32  Channel
+  )
+{
+  UINT32  Owner;
+
+  if (Channel < 0) {
+    return FALSE;
+  }
+  Owner = MmioRead32 (PMIC_ARB_CNFG + APID_OWNER_OFFSET + ((UINT32)Channel * 4)) & 0x7;
+  return Owner == PMIC_ARB_EE;
+}
+
+STATIC
 INT32
 SpmiFindChannel (
   IN UINT8  Usid,
@@ -90,6 +111,7 @@ SpmiFindChannel (
 {
   UINT32  MaxCh;
   UINT32  i;
+  INT32   FirstMatch = -1;
 
   MaxCh = MmioRead32 (PMIC_ARB_CORE + PMIC_ARB_FEATURES) & PMIC_ARB_FEATURES_MASK;
   if (MaxCh > SPMI_MAX_CHANNELS_V5) {
@@ -102,10 +124,17 @@ SpmiFindChannel (
     UINT8   Ppid   = (UINT8)((Periph >> 8) & 0xFF);
 
     if ((Sid == Usid) && (Ppid == Pid)) {
-      return (INT32)i;
+      // Prefere o APID cujo owner e o EE 0 (como o kernel/u-boot fazem):
+      // garante que escritas no GPIO sejam permitidas.
+      if (SpmiChannelOwned ((INT32)i)) {
+        return (INT32)i;
+      }
+      if (FirstMatch < 0) {
+        FirstMatch = (INT32)i;
+      }
     }
   }
-  return -1;
+  return FirstMatch;
 }
 
 /**
@@ -144,6 +173,63 @@ SpmiRead8 (
   }
 
   return MmioRead32 (Base + SPMI_REG_RDATA) & 0xFF;
+}
+
+/**
+  Escreve 1 byte em um registrador do PMIC pelo canal RW (precisa ser owner EE0).
+**/
+STATIC
+BOOLEAN
+SpmiWrite8 (
+  IN INT32  Channel,
+  IN UINT8  Offset,
+  IN UINT8  Value
+  )
+{
+  UINTN   Base;
+  UINT32  Cmd;
+  UINT32  Status;
+  UINTN   Timeout;
+
+  if (Channel < 0) {
+    return FALSE;
+  }
+
+  Base = PMIC_ARB_CHNLS + SPMI_V5_RW_CH_OFFSET (Channel);
+  Cmd  = ((UINT32)SPMI_CMD_EXT_REG_WRITE_LONG << 27) | ((UINT32)Offset << 4); // bc=0: 1 byte
+
+  MmioWrite32 (Base + SPMI_REG_CONFIG, 0);
+  MmioWrite32 (Base + SPMI_REG_WDATA, Value);
+  MmioWrite32 (Base + SPMI_REG_CMD0, Cmd);
+
+  Status  = 0;
+  Timeout = 1000000;
+  while ((Status == 0) && (Timeout-- > 0)) {
+    Status = MmioRead32 (Base + SPMI_REG_STATUS);
+  }
+  return Status == SPMI_STATUS_DONE;
+}
+
+/**
+  Configura o GPIO2 do pm6150l (Vol-Up) como entrada digital com pull-up 30uA
+  (mesmos valores de key_vol_up_default: normal, input-enable, bias-pull-up,
+  power-source 0), caso o firmware anterior (XBL/ABL) nao tenha deixado assim.
+**/
+STATIC
+VOID
+SpmiConfigVolUpGpio (
+  IN INT32  Channel
+  )
+{
+  if (!SpmiChannelOwned (Channel)) {
+    return;
+  }
+  SpmiWrite8 (Channel, 0x41, 0x00); // DIG_VIN_CTL: VIN0
+  SpmiWrite8 (Channel, 0x42, 0x00); // DIG_PULL_CTL: pull-up 30uA
+  SpmiWrite8 (Channel, 0x45, 0x00); // DIG_OUT_CTL: CMOS, strength default
+  SpmiWrite8 (Channel, 0x43, 0x00); // DIG_IN_CTL: sem dtest
+  SpmiWrite8 (Channel, 0x40, 0x00); // MODE_CTL: funcao normal, digital input
+  SpmiWrite8 (Channel, 0x46, 0x80); // EN_CTL: master enable
 }
 
 STATIC
@@ -189,29 +275,33 @@ KeypadGetKeys (
   )
 {
   UINT32   Rt;
+  UINT32   Gu;
   BOOLEAN  Pwr;
   BOOLEAN  VolDn;
+  BOOLEAN  VolUp;
 
   Rt = SpmiRead8 (mPonChannel, PON_INT_RT_STS);
-  if (Rt == 0xFFFFFFFF) {
-    return EFI_DEVICE_ERROR;
+  if (Rt != 0xFFFFFFFF) {
+    Pwr   = (Rt & (1u << PON_KPDPWR_BIT)) != 0;
+    VolDn = (Rt & (1u << PON_RESIN_BIT))  != 0;
+  } else {
+    // Falha no PON nao pode derrubar o Vol-Up (leitura independente).
+    Pwr   = mLastPwr;
+    VolDn = mLastVolDn;
   }
 
-  Pwr   = (Rt & (1u << PON_KPDPWR_BIT)) != 0;
-  VolDn = (Rt & (1u << PON_RESIN_BIT))  != 0;
-
   // Vol-Up: GPIO2 do pm6150l, ACTIVE_LOW (pressionado = bit 0 em zero).
-  {
-    UINT32  Gu = SpmiRead8 (mVolUpChannel, VOLUP_RT_STS);
-    BOOLEAN VolUp = (Gu != 0xFFFFFFFF) && ((Gu & VOLUP_VAL_MASK) == 0);
-
-    if (VolUp && !mLastVolUp) {
-      PushKey (KeypadReturnApi, SCAN_VOLUME_UP);   // -> menu sobe
-    }
-    mLastVolUp = VolUp;
+  Gu = SpmiRead8 (mVolUpChannel, VOLUP_RT_STS);
+  if (Gu != 0xFFFFFFFF) {
+    VolUp = (Gu & VOLUP_VAL_MASK) == 0;
+  } else {
+    VolUp = mLastVolUp;
   }
 
   // Deteccao de borda (so na transicao solto->apertado) — sem auto-repeat.
+  if (VolUp && !mLastVolUp) {
+    PushKey (KeypadReturnApi, SCAN_VOLUME_UP);     // -> menu sobe
+  }
   if (Pwr && !mLastPwr) {
     PushKey (KeypadReturnApi, SCAN_SUSPEND);       // -> menu mapeia pra Enter
   }
@@ -221,6 +311,7 @@ KeypadGetKeys (
 
   mLastPwr   = Pwr;
   mLastVolDn = VolDn;
+  mLastVolUp = VolUp;
 
   return EFI_SUCCESS;
 }
@@ -243,13 +334,17 @@ KeypadDeviceEntryPoint (
   // Acha os canais SPMI (PON e o GPIO do vol-up) uma vez.
   mPonChannel   = SpmiFindChannel (PON_USID, PON_PID);
   mVolUpChannel = SpmiFindChannel (VOLUP_USID, VOLUP_PID);
+  SpmiConfigVolUpGpio (mVolUpChannel);
   DEBUG ((
     DEBUG_ERROR,
-    "KeypadDeviceDxe: PON ch=%d (RT=0x%02x), VolUp ch=%d (RT=0x%02x)\n",
+    "KeypadDeviceDxe: PON ch=%d (owner=%d RT=0x%02x), VolUp ch=%d (owner=%d RT=0x%02x EN=0x%02x)\n",
     mPonChannel,
+    SpmiChannelOwned (mPonChannel),
     (mPonChannel >= 0) ? SpmiRead8 (mPonChannel, PON_INT_RT_STS) : 0xFF,
     mVolUpChannel,
-    (mVolUpChannel >= 0) ? SpmiRead8 (mVolUpChannel, VOLUP_RT_STS) : 0xFF
+    SpmiChannelOwned (mVolUpChannel),
+    (mVolUpChannel >= 0) ? SpmiRead8 (mVolUpChannel, VOLUP_RT_STS) : 0xFF,
+    (mVolUpChannel >= 0) ? SpmiRead8 (mVolUpChannel, 0x46) : 0xFF
     ));
 
   // Instala o protocolo produtor. O KeypadDxe liga nele (via ConnectAll do BDS)
