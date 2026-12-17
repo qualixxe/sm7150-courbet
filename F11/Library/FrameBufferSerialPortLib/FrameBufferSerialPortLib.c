@@ -113,12 +113,14 @@ void FbConPutCharWithFactor
 )
 {
 	char* Pixels;
+	BOOLEAN intstate;
 
 	if (!m_Initialized) return;
 
-paint:
-
 	if ((unsigned char)c > 127) return;
+
+	intstate = ArmGetInterruptState();
+	ArmDisableInterrupts();
 
 	if ((unsigned char)c < 32)
 	{
@@ -129,22 +131,15 @@ paint:
 		else if (c == '\r')
 		{
 			m_Position.x = 0;
-			return;
 		}
-		else
-		{
-			return;
-		}
+		goto restore_interrupts;
 	}
 
 	// Save some space
 	if (m_Position.x == 0 && (unsigned char)c == ' ' &&
 		type != FBCON_SUBTITLE_MSG &&
 		type != FBCON_TITLE_MSG)
-		return;
-
-	BOOLEAN intstate = ArmGetInterruptState();
-	ArmDisableInterrupts();
+		goto restore_interrupts;
 
 	Pixels = (void*)FixedPcdGet32(PcdMipiFrameBufferAddress);
 	Pixels += m_Position.y * ((gBpp / 8) * FONT_HEIGHT * gWidth);
@@ -161,8 +156,7 @@ paint:
 
 	if (m_Position.x >= (int)(m_MaxPosition.x / scale_factor)) goto newline;
 
-	if (intstate) ArmEnableInterrupts();
-	return;
+	goto restore_interrupts;
 
 newline:
 	m_Position.y += scale_factor;
@@ -170,18 +164,12 @@ newline:
 	if (m_Position.y >= m_MaxPosition.y - scale_factor)
 	{
 		ResetFb();
-		FbConFlush();
 		m_Position.y = 0;
-
-		if (intstate) ArmEnableInterrupts();
-		goto paint;
 	}
-	else
-	{
-		FbConFlush();
-		if (intstate) ArmEnableInterrupts();
-	}
+	FbConFlush();
 
+restore_interrupts:
+	if (intstate) ArmEnableInterrupts();
 }
 
 void FbConDrawglyph

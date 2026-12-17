@@ -8,7 +8,7 @@ from pathlib import Path
 def patch(path, replacements):
     raw = path.read_bytes()
     text = raw.decode("utf-8").replace("\r\n", "\n")
-    if "COURBET BOOT TRACE" in text:
+    if all(replacement in text for _, replacement in replacements):
         return
 
     for anchor, replacement in replacements:
@@ -36,6 +36,8 @@ def main():
 
     edk2 = Path(sys.argv[1])
     patch(edk2 / "ArmPlatformPkg/PrePi/PrePi.c", [
+        prepi_marker("  Status = MemoryPeim (UefiMemoryBase, FixedPcdGet32 (PcdSystemMemoryUefiRegionSize));",
+                     "memory init"),
         prepi_marker("  Status = DecompressFirstFv ();", "decompress FV"),
         prepi_marker("  Status = LoadDxeCoreFromFv (NULL, 0);", "load DXE core"),
     ])
@@ -47,7 +49,11 @@ def main():
     ])
     patch(edk2 / "MdeModulePkg/Core/Dxe/Dispatcher/Dispatcher.c", [
         ('        DEBUG ((DEBUG_INFO, "Loading driver %g\\n", &DriverEntry->FileName));',
-         '        DebugPrint (DEBUG_ERROR, "COURBET BOOT TRACE: DXE %g\\n", &DriverEntry->FileName);'),
+         '        DebugPrint (DEBUG_ERROR, "LOAD %08x\\n", DriverEntry->FileName.Data1);'),
+        ("        Status = CoreStartImage (DriverEntry->ImageHandle, NULL, NULL);",
+         '        DebugPrint (DEBUG_ERROR, "START %08x\\n", DriverEntry->FileName.Data1);\n'
+         '        Status = CoreStartImage (DriverEntry->ImageHandle, NULL, NULL);\n'
+         '        DebugPrint (DEBUG_ERROR, "RETURN %08x %r\\n", DriverEntry->FileName.Data1, Status);'),
     ])
 
 
