@@ -19,12 +19,14 @@
     SECTION UI = "HWIODxeDriver"
   }
 
-# --- [1] DALSys  [COMENTADO - isolando o reboot: base+fix<4GB boota?] ---
-#  FILE DRIVER = 8E9BD160-B184-11DF-94E2-0800200C9A66 {
-#    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/DALSys/DALSys.depex
-#    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/DALSys/DALSys.efi
-#    SECTION UI = "DALSys"
-#  }
+# --- [1] DALSys (ATIVO: fornece gEfiDalSysProtocolGuid) ---
+# Cadeia do USB device mode: SMEM -> DALSys -> HWIODxeDriver/PlatformInfoDxeDriver
+# -> ChipInfo -> UsbConfigDxe; sem DALSys o UsbfnDwc3Dxe nunca inicia.
+  FILE DRIVER = 8E9BD160-B184-11DF-94E2-0800200C9A66 {
+    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/DALSys/DALSys.depex
+    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/DALSys/DALSys.efi
+    SECTION UI = "DALSys"
+  }
 
 # --- ClockDxe (ATIVO, base) ---
   FILE DRIVER = 4DB5DEA6-5302-4D1A-8A82-677A683B0D29 {
@@ -56,19 +58,19 @@
 
 # ===== BACKEND COMENTADO - descomentar UM por vez =====
 
-# --- [2] ChipInfo ---
-#  FILE DRIVER = 10e193df-9966-44e7-b17c-59dd831e20fc {
-#    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/ChipInfo/ChipInfo.depex
-#    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/ChipInfo/ChipInfo.efi
-#    SECTION UI = "ChipInfo"
-#  }
+# --- [2] ChipInfo (ATIVO: necessario para UsbConfigDxe) ---
+  FILE DRIVER = 10e193df-9966-44e7-b17c-59dd831e20fc {
+    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/ChipInfo/ChipInfo.depex
+    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/ChipInfo/ChipInfo.efi
+    SECTION UI = "ChipInfo"
+  }
 
-# --- [3] PlatformInfoDxeDriver ---
-#  FILE DRIVER = B105211B-BBBD-4ADD-A3B0-D1CF4A52154C {
-#    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/PlatformInfoDxeDriver/PlatformInfoDxeDriver.depex
-#    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/PlatformInfoDxeDriver/PlatformInfoDxeDriver.efi
-#    SECTION UI = "PlatformInfoDxeDriver"
-#  }
+# --- [3] PlatformInfoDxeDriver (ATIVO: necessario para UsbConfigDxe/UsbfnDwc3Dxe) ---
+  FILE DRIVER = B105211B-BBBD-4ADD-A3B0-D1CF4A52154C {
+    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/PlatformInfoDxeDriver/PlatformInfoDxeDriver.depex
+    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/PlatformInfoDxeDriver/PlatformInfoDxeDriver.efi
+    SECTION UI = "PlatformInfoDxeDriver"
+  }
 
 # --- [4] ULogDxe ---
 #  FILE DRIVER = E43128A8-8692-42B6-8AFA-676158578D18 {
