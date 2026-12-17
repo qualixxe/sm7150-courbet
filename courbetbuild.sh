@@ -13,6 +13,8 @@ rm -rf "$BUILD_DIR/FV/Ffs/7E374E25-8E01-4FEE-87F2-390C23C606CDFVMAIN"
 echo "[BUILD] F11 sweet TARGET=$TARGET"
 echo "[DSDT] recompiling DSDT.dsl -> DSDT.aml ..."
 ( cd F11/AcpiTables && iasl DSDT.dsl )
+echo "[PATCH] courbet fault dump into DefaultExceptionHandler ..."
+python3 tools/ci_patch_exception.py edk2/ArmPkg/Library/DefaultExceptionHandlerLib/AArch64/DefaultExceptionHandler.c
 GCC5_AARCH64_PREFIX=aarch64-linux-gnu- build -b "$TARGET" -s -n 0 -a AARCH64 -t GCC5 -p F11/sweet.dsc
 gzip -c < "$BUILD_DIR/FV/F11_UEFI.fd" > uefi_image5
 cat sweet.dtb >> uefi_image5
