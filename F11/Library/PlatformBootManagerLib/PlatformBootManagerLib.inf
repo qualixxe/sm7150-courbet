@@ -89,6 +89,8 @@
   gEfiGraphicsOutputProtocolGuid
   gEfiLoadedImageProtocolGuid
   gEfiSimpleFileSystemProtocolGuid
+  gEfiBlockIoProtocolGuid
+  gEfiUsbMsdProtocolGuid
   gEsrtManagementProtocolGuid
   gEfiUsb2HcProtocolGuid
   gEFIDroidKeypadDeviceProtocolGuid

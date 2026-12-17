@@ -26,8 +26,11 @@
 #include <Library/UefiLib.h>
 #include <Library/PrintLib.h>
 #include <Library/IoLib.h>
+#include <Library/BaseMemoryLib.h>
 #include <Protocol/DevicePath.h>
+#include <Protocol/EFIUsbMsd.h>
 #include <Protocol/KeypadDevice.h>
+#include <Protocol/SimpleFileSystem.h>
 #include <Protocol/EsrtManagement.h>
 #include <Protocol/GraphicsOutput.h>
 #include <Protocol/LoadedImage.h>
@@ -659,6 +662,313 @@ PlatformBootMenuDraw (
     );
 }
 
+//
+// Auto-start USB mass storage.  UsbMsdDxe exposes raw BlockIo devices as
+// SCSI LUNs.  The phone's UFS LU0 carries the GPT with the ESP and the
+// Windows partition, so that is the first (and usually only) LUN we expose.
+//
+STATIC EFI_GUID mUfsLu0Guid = {
+  0x860845C1, 0xBE09, 0x4355, { 0x8B, 0xC1, 0x30, 0xD6, 0x4F, 0xF8, 0xE6, 0x3A }
+};
+STATIC EFI_GUID mUfsLu4Guid = {
+  0xD33F1985, 0xF107, 0x4A85, { 0xBE, 0x38, 0x68, 0xDC, 0x7A, 0xD3, 0x2C, 0xEA }
+};
+
+typedef struct {
+  VENDOR_DEVICE_PATH       VendorDevicePath;
+  EFI_DEVICE_PATH_PROTOCOL EndDevicePath;
+} PLATFORM_STORAGE_DEVICE_PATH;
+
+STATIC
+BOOLEAN
+PlatformWindowsBootPresent (
+  VOID
+  )
+{
+  EFI_STATUS                       Status;
+  EFI_HANDLE                      *Handles;
+  UINTN                            HandleCount;
+  UINTN                            Index;
+  EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *Fs;
+  EFI_FILE_PROTOCOL               *Root;
+  EFI_FILE_PROTOCOL               *File;
+  BOOLEAN                          Found;
+
+  Found = FALSE;
+  Status = gBS->LocateHandleBuffer (
+                  ByProtocol,
+                  &gEfiSimpleFileSystemProtocolGuid,
+                  NULL,
+                  &HandleCount,
+                  &Handles
+                  );
+  if (EFI_ERROR (Status)) {
+    return FALSE;
+  }
+
+  for (Index = 0; Index < HandleCount && !Found; Index++) {
+    Status = gBS->HandleProtocol (
+                    Handles[Index],
+                    &gEfiSimpleFileSystemProtocolGuid,
+                    (VOID **)&Fs
+                    );
+    if (EFI_ERROR (Status) || (Fs == NULL)) {
+      continue;
+    }
+    Status = Fs->OpenVolume (Fs, &Root);
+    if (EFI_ERROR (Status) || (Root == NULL)) {
+      continue;
+    }
+    Status = Root->Open (
+                     Root,
+                     &File,
+                     L"\\EFI\\Microsoft\\Boot\\bootmgfw.efi",
+                     EFI_FILE_MODE_READ,
+                     0
+                     );
+    if (!EFI_ERROR (Status) && (File != NULL)) {
+      Found = TRUE;
+      File->Close (File);
+    }
+    Root->Close (Root);
+  }
+
+  gBS->FreePool (Handles);
+  return Found;
+}
+
+STATIC
+BOOLEAN
+PlatformMassStorageAssign (
+  IN EFI_USB_MSD_PROTOCOL *Msd,
+  IN EFI_GUID             *StorageGuid,
+  IN UINT32                Lun
+  )
+{
+  PLATFORM_STORAGE_DEVICE_PATH  StorageDp;
+  EFI_DEVICE_PATH_PROTOCOL     *DevicePath;
+  EFI_HANDLE                    Handle;
+  EFI_BLOCK_IO_PROTOCOL        *BlkIo;
+  EFI_STATUS                    Status;
+  UINT64                        Size;
+  UINT32                        SizeMb;
+
+  ZeroMem (&StorageDp, sizeof (StorageDp));
+  StorageDp.VendorDevicePath.Header.Type = HARDWARE_DEVICE_PATH;
+  StorageDp.VendorDevicePath.Header.SubType = HW_VENDOR_DP;
+  StorageDp.VendorDevicePath.Header.Length[0] = (UINT8)sizeof (VENDOR_DEVICE_PATH);
+  StorageDp.VendorDevicePath.Header.Length[1] = (UINT8)(sizeof (VENDOR_DEVICE_PATH) >> 8);
+  CopyGuid (&StorageDp.VendorDevicePath.Guid, StorageGuid);
+  StorageDp.EndDevicePath.Type = END_DEVICE_PATH_TYPE;
+  StorageDp.EndDevicePath.SubType = END_ENTIRE_DEVICE_PATH_SUBTYPE;
+  StorageDp.EndDevicePath.Length[0] = END_DEVICE_PATH_LENGTH;
+  StorageDp.EndDevicePath.Length[1] = 0;
+
+  DevicePath = (EFI_DEVICE_PATH_PROTOCOL *)&StorageDp;
+  Status = gBS->LocateDevicePath (&gEfiBlockIoProtocolGuid, &DevicePath, &Handle);
+  if (EFI_ERROR (Status)) {
+    return FALSE;
+  }
+
+  Status = gBS->HandleProtocol (Handle, &gEfiBlockIoProtocolGuid, (VOID **)&BlkIo);
+  if (EFI_ERROR (Status) || (BlkIo == NULL) || (BlkIo->Media == NULL)) {
+    return FALSE;
+  }
+
+  Status = Msd->AssignBlkIoHandle (Msd, BlkIo, Lun);
+  if (EFI_ERROR (Status)) {
+    return FALSE;
+  }
+
+  Size = (UINT64)(BlkIo->Media->LastBlock + 1) * BlkIo->Media->BlockSize;
+  SizeMb = (UINT32)(Size / (1024 * 1024));
+  Print (L"  MSD LUN %u: %u MB\r\n", Lun, SizeMb);
+  return TRUE;
+}
+
+STATIC
+BOOLEAN
+PlatformMassStorageAssignLargest (
+  IN EFI_USB_MSD_PROTOCOL *Msd,
+  IN UINT32                Lun
+  )
+{
+  EFI_STATUS             Status;
+  EFI_HANDLE            *Handles;
+  UINTN                  HandleCount;
+  UINTN                  Index;
+  EFI_BLOCK_IO_PROTOCOL *BlkIo;
+  EFI_BLOCK_IO_PROTOCOL *Best;
+  UINT64                 Size;
+  UINT64                 BestSize;
+  UINT32                 SizeMb;
+
+  Best = NULL;
+  BestSize = 0;
+  Status = gBS->LocateHandleBuffer (
+                  ByProtocol,
+                  &gEfiBlockIoProtocolGuid,
+                  NULL,
+                  &HandleCount,
+                  &Handles
+                  );
+  if (EFI_ERROR (Status)) {
+    return FALSE;
+  }
+
+  for (Index = 0; Index < HandleCount; Index++) {
+    Status = gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid, (VOID **)&BlkIo);
+    if (EFI_ERROR (Status) || (BlkIo == NULL) || (BlkIo->Media == NULL)) {
+      continue;
+    }
+    if (!BlkIo->Media->MediaPresent || BlkIo->Media->RemovableMedia ||
+        (BlkIo->Media->BlockSize == 0) || (BlkIo->Media->LastBlock == 0)) {
+      continue;
+    }
+    Size = (UINT64)(BlkIo->Media->LastBlock + 1) * BlkIo->Media->BlockSize;
+    if (Size > BestSize) {
+      Best = BlkIo;
+      BestSize = Size;
+    }
+  }
+  gBS->FreePool (Handles);
+
+  if (Best == NULL) {
+    return FALSE;
+  }
+  Status = Msd->AssignBlkIoHandle (Msd, Best, Lun);
+  if (EFI_ERROR (Status)) {
+    return FALSE;
+  }
+  SizeMb = (UINT32)(BestSize / (1024 * 1024));
+  Print (L"  MSD LUN %u (fallback): %u MB\r\n", Lun, SizeMb);
+  return TRUE;
+}
+
+STATIC
+VOID
+PlatformStartUsbMassStorage (
+  VOID
+  )
+{
+  EFI_STATUS            Status;
+  EFI_USB_MSD_PROTOCOL *Msd;
+  UINT8                 MaxLun;
+  UINT32                Assigned;
+  UINTN                 Poll;
+  EFI_INPUT_KEY         Key;
+  BOOLEAN               ExitRequested;
+
+  if (PlatformWindowsBootPresent ()) {
+    Print (L"MSD: Windows bootloader found, skipping mass storage.\r\n");
+    gBS->Stall (2 * 1000 * 1000);
+    return;
+  }
+
+  Status = gBS->LocateProtocol (&gEfiUsbMsdProtocolGuid, NULL, (VOID **)&Msd);
+  if (EFI_ERROR (Status) || (Msd == NULL)) {
+    Print (L"MSD: protocol not found (%r)\r\n", Status);
+    gBS->Stall (3 * 1000 * 1000);
+    return;
+  }
+
+  MaxLun = 0;
+  Status = Msd->QueryMaxLun (Msd, &MaxLun);
+  if (EFI_ERROR (Status) || (MaxLun == 0)) {
+    MaxLun = 2;
+  }
+  if (MaxLun > 8) {
+    MaxLun = 8;
+  }
+
+  if (gST->ConOut != NULL) {
+    gST->ConOut->ClearScreen (gST->ConOut);
+    gST->ConOut->SetAttribute (gST->ConOut, EFI_LIGHTGRAY | EFI_BACKGROUND_BLACK);
+    gST->ConOut->OutputString (
+                   gST->ConOut,
+                   L"+--------------------------------------------------+\r\n"
+                   L"|              COURBET USB MASS STORAGE            |\r\n"
+                   L"+--------------------------------------------------+\r\n\r\n"
+                   L"  Starting UFS mass storage for the PC...\r\n\r\n"
+                   );
+  }
+
+  Assigned = 0;
+  if (Assigned < MaxLun) {
+    if (PlatformMassStorageAssign (Msd, &mUfsLu0Guid, Assigned)) {
+      Assigned++;
+    } else if (PlatformMassStorageAssignLargest (Msd, Assigned)) {
+      Assigned++;
+    }
+  }
+  if (Assigned < MaxLun) {
+    if (PlatformMassStorageAssign (Msd, &mUfsLu4Guid, Assigned)) {
+      Assigned++;
+    }
+  }
+
+  if (Assigned == 0) {
+    Print (L"  No UFS block device found.\r\n");
+    Print (L"  Returning to boot menu in 5 seconds...\r\n");
+    gBS->Stall (5 * 1000 * 1000);
+    return;
+  }
+
+  gBS->SetWatchdogTimer (0, 0, 0, NULL);
+
+  Status = Msd->StartDevice (Msd);
+  if (EFI_ERROR (Status)) {
+    Print (L"  StartDevice failed: %r\r\n", Status);
+    gBS->Stall (5 * 1000 * 1000);
+    return;
+  }
+
+  if (gST->ConOut != NULL) {
+    gST->ConOut->SetAttribute (gST->ConOut, EFI_LIGHTGREEN | EFI_BACKGROUND_BLACK);
+    gST->ConOut->OutputString (
+                   gST->ConOut,
+                   L"  USB MASS STORAGE ACTIVE\r\n"
+                   L"  The PC should now see the phone's UFS disk.\r\n\r\n"
+                   );
+    gST->ConOut->SetAttribute (gST->ConOut, EFI_LIGHTGRAY | EFI_BACKGROUND_BLACK);
+    gST->ConOut->OutputString (
+                   gST->ConOut,
+                   L"  Hold VOLUME UP (or press q on a keyboard) to stop.\r\n"
+                   );
+  }
+
+  ExitRequested = FALSE;
+  Poll = 0;
+  while (!ExitRequested) {
+    (VOID)Msd->EventHandler (Msd);
+
+    if (PlatformPollKeypad () == SCAN_VOLUME_UP) {
+      ExitRequested = TRUE;
+    }
+
+    if (gST->ConIn != NULL) {
+      while (!EFI_ERROR (gST->ConIn->ReadKeyStroke (gST->ConIn, &Key))) {
+        if ((Key.ScanCode == SCAN_VOLUME_UP) ||
+            (Key.UnicodeChar == L'q') || (Key.UnicodeChar == L'Q')) {
+          ExitRequested = TRUE;
+          break;
+        }
+      }
+    }
+
+    // Safety valve: leave MSD mode after 30 minutes.
+    Poll++;
+    if (Poll >= (30 * 60 * 100)) {
+      ExitRequested = TRUE;
+    }
+    gBS->Stall (10 * 1000);
+  }
+
+  Msd->StopDevice (Msd);
+  Print (L"  Mass storage stopped.\r\n");
+  gBS->Stall (1 * 1000 * 1000);
+}
+
 STATIC
 VOID
 PlatformBootSelect (
@@ -955,6 +1265,13 @@ PlatformBootManagerAfterConsole (
   }
 
   EfiBootManagerRefreshAllBootOption ();
+
+  //
+  // Bring up USB mass storage before the boot menu.  On an empty ESP this
+  // lets the PC write Windows directly to the phone's UFS; once a Windows
+  // bootloader exists the check inside skips MSD and boots normally.
+  //
+  PlatformStartUsbMassStorage ();
 
   PlatformBootSelect ();
 
