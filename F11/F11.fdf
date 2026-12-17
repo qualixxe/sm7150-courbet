@@ -149,7 +149,9 @@ READ_LOCK_STATUS   = TRUE
   INF EmbeddedPkg/Drivers/VirtualKeyboardDxe/VirtualKeyboardDxe.inf
 
   INF F11/Drivers/WdtKillerDxe/WdtKillerDxe.inf
+!ifndef $(SKIP_SWEET_TOUCH_INIT)
   INF F11/Drivers/I2cClockDxe/I2cClockDxe.inf   # RE-ATIVADO (jun/2026): RESET-ONLY (pulso GPIO8 p/ acordar o IC Goodix; PDC/GIC ja removidos do .c). O gt9896 nao reseta sozinho -> sem isso o touch IRQ (GPIO9 Level) nao limpa -> 0x101.
+!endif
   INF F11/Drivers/KeypadDeviceDxe/KeypadDeviceDxe.inf
   INF F11/Drivers/KeypadDxe/KeypadDxe.inf
   INF F11/F11Dxe/F11Dxe.inf

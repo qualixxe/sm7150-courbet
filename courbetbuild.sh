@@ -19,7 +19,8 @@ echo "[PATCH] load DALSys below 4 GiB ..."
 python3 tools/ci_patch_dalsys.py edk2/MdeModulePkg/Core/Dxe/Image/Image.c
 echo "[PATCH] courbet boot progress trace ..."
 python3 tools/ci_patch_boot_trace.py edk2
-GCC5_AARCH64_PREFIX=aarch64-linux-gnu- build -b "$TARGET" -s -n 0 -a AARCH64 -t GCC5 -p F11/sweet.dsc
+# DXE stops at the sweet-specific touch initializer on Courbet.
+GCC5_AARCH64_PREFIX=aarch64-linux-gnu- build -b "$TARGET" -s -n 0 -a AARCH64 -t GCC5 -p F11/sweet.dsc -D SKIP_SWEET_TOUCH_INIT=TRUE
 gzip -c < "$BUILD_DIR/FV/F11_UEFI.fd" > uefi_image5
 cat sweet.dtb >> uefi_image5
 abootimg --create courbet_uefi.img -k uefi_image5 -r ramdisk-null -f bootimg.cfg

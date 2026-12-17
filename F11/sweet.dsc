@@ -232,7 +232,9 @@
   # F11 necessary driver execution environment
   #
   F11/Drivers/WdtKillerDxe/WdtKillerDxe.inf
+!ifndef $(SKIP_SWEET_TOUCH_INIT)
   F11/Drivers/I2cClockDxe/I2cClockDxe.inf   # RE-ATIVADO (jun/2026): reset do IC (ver F11.fdf)
+!endif
   F11/Drivers/KeypadDeviceDxe/KeypadDeviceDxe.inf
   F11/Drivers/KeypadDxe/KeypadDxe.inf
   F11/F11Dxe/F11Dxe.inf
