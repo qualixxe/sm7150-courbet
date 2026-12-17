@@ -17,6 +17,8 @@ echo "[PATCH] courbet fault dump into DefaultExceptionHandler ..."
 python3 tools/ci_patch_exception.py edk2/ArmPkg/Library/DefaultExceptionHandlerLib/AArch64/DefaultExceptionHandler.c
 echo "[PATCH] load DALSys below 4 GiB ..."
 python3 tools/ci_patch_dalsys.py edk2/MdeModulePkg/Core/Dxe/Image/Image.c
+echo "[PATCH] courbet boot progress trace ..."
+python3 tools/ci_patch_boot_trace.py edk2
 GCC5_AARCH64_PREFIX=aarch64-linux-gnu- build -b "$TARGET" -s -n 0 -a AARCH64 -t GCC5 -p F11/sweet.dsc
 gzip -c < "$BUILD_DIR/FV/F11_UEFI.fd" > uefi_image5
 cat sweet.dtb >> uefi_image5

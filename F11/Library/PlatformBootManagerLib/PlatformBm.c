@@ -19,6 +19,7 @@
 
 #include <Library/BootLogoLib.h>
 #include <Library/CapsuleLib.h>
+#include <Library/DebugLib.h>
 #include <Library/DevicePathLib.h>
 #include <Library/HobLib.h>
 #include <Library/PcdLib.h>
@@ -1157,6 +1158,7 @@ PlatformBootManagerBeforeConsole (
   EFI_STATUS                    Status;
   ESRT_MANAGEMENT_PROTOCOL      *EsrtManagement;
 
+  DebugPrint (DEBUG_ERROR, "COURBET BDS: before console\n");
   if (GetBootModeHob() == BOOT_ON_FLASH_UPDATE) {
     DEBUG ((DEBUG_INFO, "ProcessCapsules Before EndOfDxe ......\n"));
     Status = ProcessCapsules ();
@@ -1233,6 +1235,7 @@ PlatformBootManagerAfterConsole (
   ESRT_MANAGEMENT_PROTOCOL      *EsrtManagement;
   EFI_STATUS                    Status;
 
+  DebugPrint (DEBUG_ERROR, "COURBET BDS: after console\n");
   //
   // Show the splash screen.
   //
@@ -1241,6 +1244,7 @@ PlatformBootManagerAfterConsole (
   //
   // Connect the rest of the devices.
   //
+  DebugPrint (DEBUG_ERROR, "COURBET BDS: connect devices\n");
   EfiBootManagerConnectAll ();
 
   //
@@ -1271,6 +1275,7 @@ PlatformBootManagerAfterConsole (
   // lets the PC write Windows directly to the phone's UFS; once a Windows
   // bootloader exists the check inside skips MSD and boots normally.
   //
+  DebugPrint (DEBUG_ERROR, "COURBET BDS: start USB mass storage\n");
   PlatformStartUsbMassStorage ();
 
   PlatformBootSelect ();
