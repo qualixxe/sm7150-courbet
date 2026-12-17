@@ -72,60 +72,75 @@
     SECTION UI = "PlatformInfoDxeDriver"
   }
 
-# --- [4] ULogDxe ---
-#  FILE DRIVER = E43128A8-8692-42B6-8AFA-676158578D18 {
-#    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/ULogDxe/ULogDxe.depex
-#    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/ULogDxe/ULogDxe.efi
-#    SECTION UI = "ULogDxe"
-#  }
+# --- [ATIVO] [4] ULogDxe ---
+  FILE DRIVER = E43128A8-8692-42B6-8AFA-676158578D18 {
+  SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/ULogDxe/ULogDxe.depex
+  SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/ULogDxe/ULogDxe.efi
+  SECTION UI = "ULogDxe"
+}
 
-# --- [5] CmdDbDxe ---
-#  FILE DRIVER = ABA01FF8-2CCB-4E12-8B2E-CD3F4A742993 {
-#    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/CmdDbDxe/CmdDbDxe.depex
-#    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/CmdDbDxe/CmdDbDxe.efi
-#    SECTION UI = "CmdDbDxe"
-#  }
+# --- [ATIVO] [5] CmdDbDxe ---
+FILE DRIVER = ABA01FF8-2CCB-4E12-8B2E-CD3F4A742993 {
+  SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/CmdDbDxe/CmdDbDxe.depex
+  SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/CmdDbDxe/CmdDbDxe.efi
+  SECTION UI = "CmdDbDxe"
+}
 
-# --- [6] NpaDxe ---
-#  FILE DRIVER = CB29F4D1-7F37-4692-A416-93E82E219711 {
-#    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/NpaDxe/NpaDxe.depex
-#    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/NpaDxe/NpaDxe.efi
-#    SECTION UI = "NpaDxe"
-#  }
+# --- [ATIVO] [6] NpaDxe ---
+FILE DRIVER = CB29F4D1-7F37-4692-A416-93E82E219711 {
+  SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/NpaDxe/NpaDxe.depex
+  SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/NpaDxe/NpaDxe.efi
+  SECTION UI = "NpaDxe"
+}
 
-# --- [7] RpmhDxe ---
-#  FILE DRIVER = CB29F4D1-7F37-4692-A416-93E82E219766 {
-#    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/RpmhDxe/RpmhDxe.depex
-#    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/RpmhDxe/RpmhDxe.efi
-#    SECTION UI = "RpmhDxe"
-#  }
+# --- [ATIVO] [7] RpmhDxe ---
+FILE DRIVER = CB29F4D1-7F37-4692-A416-93E82E219766 {
+  SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/RpmhDxe/RpmhDxe.depex
+  SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/RpmhDxe/RpmhDxe.efi
+  SECTION UI = "RpmhDxe"
+}
 
-# --- [8] PdcDxe ---
-#  FILE DRIVER = B43C22DB-6333-490C-872D-0A73439059FD {
-#    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/PdcDxe/PdcDxe.depex
-#    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/PdcDxe/PdcDxe.efi
-#    SECTION UI = "PdcDxe"
-#  }
+# --- [ATIVO] [8] PdcDxe ---
+FILE DRIVER = B43C22DB-6333-490C-872D-0A73439059FD {
+  SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/PdcDxe/PdcDxe.depex
+  SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/PdcDxe/PdcDxe.efi
+  SECTION UI = "PdcDxe"
+}
 
-# --- [9] ShmBridgeDxe ---
-#  FILE DRIVER = 9c1eb71f-dd6c-4ed5-9f6a-5cc0ca789f16 {
-#    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/ShmBridgeDxe/ShmBridgeDxe.depex
-#    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/ShmBridgeDxe/ShmBridgeDxe.efi
-#    SECTION UI = "ShmBridgeDxe"
-#  }
+# --- [ATIVO] [9] ShmBridgeDxe ---
+FILE DRIVER = 9c1eb71f-dd6c-4ed5-9f6a-5cc0ca789f16 {
+  SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/ShmBridgeDxe/ShmBridgeDxe.depex
+  SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/ShmBridgeDxe/ShmBridgeDxe.efi
+  SECTION UI = "ShmBridgeDxe"
+}
 
-# --- [10] ScmDxe ---
-#  FILE DRIVER = 2d7a83e3-e343-4ffb-9109-631f2ee11694 {
-#    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/ScmDxe/ScmDxe.depex
-#    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/ScmDxe/ScmDxe.efi
-#    SECTION UI = "ScmDxe"
-#  }
+# --- [ATIVO] [10] ScmDxe ---
+FILE DRIVER = 2d7a83e3-e343-4ffb-9109-631f2ee11694 {
+  SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/ScmDxe/ScmDxe.depex
+  SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/ScmDxe/ScmDxe.efi
+  SECTION UI = "ScmDxe"
+}
 
-# --- [11] TzDxe ---
-#  FILE DRIVER = 6925fad3-e243-4b69-ad61-3f978c8abc60 {
-#    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/TzDxe/TzDxe.depex
-#    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/TzDxe/TzDxe.efi
-#    SECTION UI = "TzDxe"
-#  }
+# --- [ATIVO] [11] TzDxe ---
+FILE DRIVER = 6925fad3-e243-4b69-ad61-3f978c8abc60 {
+  SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/TzDxe/TzDxe.depex
+  SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/TzDxe/TzDxe.efi
+  SECTION UI = "TzDxe"
+}
+
+
+# --- [12] DALTLMM (ATIVO) ---
+  FILE DRIVER = 8681CC5A-0DF6-441E-B4B8-E915C538F067 {
+    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/DALTLMM/DALTLMM.depex
+    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/DALTLMM/DALTLMM.efi
+    SECTION UI = "DALTLMM"
+  }
+
+# --- [13] DDRInfoDxe (ATIVO) ---
+  FILE DRIVER = 7DB0793A-4402-4BE1-906E-D0FABAD2707E {
+    SECTION DXE_DEPEX = Dxe/EFI_Binaries/Drivers/sm7150/DDRInfoDxe/DDRInfoDxe.depex
+    SECTION PE32 = Dxe/EFI_Binaries/Drivers/sm7150/DDRInfoDxe/DDRInfoDxe.efi
+    SECTION UI = "DDRInfoDxe"
+  }
 
 # NOTA: ButtonsDxe do sweet ja vem pelo sweet.inc; nao duplicar aqui.
